@@ -69,6 +69,22 @@ class QueueTest(unittest.TestCase):
         with patch.dict(os.environ, {'BILDER_BRUECKE_AKTIV': '0'}):
             self.assertEqual(self.poll().status_code, 401)
 
+    def test_update_release_uses_machine_auth_through_real_app_middleware(self):
+        from app.main import app
+        with store.datenbank() as db:
+            db.execute('CREATE TABLE bildbruecke_update_sperre (worker TEXT PRIMARY KEY, bis REAL NOT NULL)')
+            db.execute('INSERT INTO bildbruecke_update_sperre VALUES (?, ?)', (WORKER, 9999999999))
+        client = TestClient(app)
+        try:
+            path = '/bilder-bruecke/update-fertig'
+            self.assertEqual(401, client.post(path, json={'worker': WORKER}).status_code)
+            self.assertEqual(200, client.post(path, headers=self.headers,
+                json={'worker': WORKER, 'protokoll': 3}).status_code)
+            with store.datenbank() as db:
+                self.assertEqual([], db.execute('SELECT * FROM bildbruecke_update_sperre').fetchall())
+        finally:
+            client.close()
+
     def test_claim_is_persistent_and_not_reassigned(self):
         self.assertEqual(self.poll().json()['auftrag']['bruecke_lieferungen'], 1)
         self.assertIsNone(self.poll(OTHER).json()['auftrag'])

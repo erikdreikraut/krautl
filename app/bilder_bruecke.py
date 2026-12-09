@@ -13,7 +13,8 @@ from pydantic import BaseModel, StrictBool, StrictInt
 from . import bilder_speicher as store
 from .bilder_upload import auftraege, sichern, oeffentlich, tabelle, lokal
 
-PATHS = frozenset({'/bilder-bruecke/poll', '/bilder-bruecke/ergebnis', '/bilder-bruecke/update-vorbereiten'})
+PATHS = frozenset({'/bilder-bruecke/poll', '/bilder-bruecke/ergebnis',
+                   '/bilder-bruecke/update-vorbereiten', '/bilder-bruecke/update-fertig'})
 REPARATUR_PROTOKOLL = 3
 
 
