@@ -20,6 +20,7 @@ $tag = [Guid]::NewGuid().ToString('N')
 $files = @()
 $replaced = @()
 $taskStopped = $false
+$maintenancePrepared = $false
 Push-Location -LiteralPath $root
 try {
     foreach ($name in $updates.Keys) {
@@ -39,17 +40,18 @@ for name in sys.argv[1:]:
     & $python -c $check @stagePaths
     if ($LASTEXITCODE -ne 0) { throw 'Update-Dateien sind nicht ausfuehrbar.' }
 
+    $changed = @($files | Where-Object { (Get-FileHash -LiteralPath $_.Target).Hash -ne (Get-FileHash -LiteralPath $_.Stage).Hash })
+    if ($changed.Count -eq 0) { Write-Host 'Diese Programmversion ist bereits installiert.'; return }
+
     $maintenance = @'
 import json
 from pathlib import Path
 import httpx
 from bridge.worker import https, PROTOCOL_VERSION
 c = json.loads(Path('bridge/config.json').read_text(encoding='utf-8-sig'))
-if PROTOCOL_VERSION >= 3:
-    raise SystemExit(3)
 r = httpx.post(https(c['krautl_url']) + '/api/bilder-bruecke/update-vorbereiten',
     headers={'Authorization': 'Bearer ' + c['bridge_token']},
-    json={'worker': c['worker_id'], 'protokoll': PROTOCOL_VERSION},
+    json={'worker': c['worker_id'], 'protokoll': PROTOCOL_VERSION, 'alle_versionen': True},
     timeout=15, trust_env=False, follow_redirects=False)
 if r.status_code != 200:
     try:
@@ -59,9 +61,9 @@ if r.status_code != 200:
     raise SystemExit(1)
 '@
     & $python -c $maintenance
-    if ($LASTEXITCODE -eq 3) { Write-Host 'Bilddienst-Update ist bereits installiert.'; return }
     if ($LASTEXITCODE -ne 0) { throw 'Wartung konnte nicht vorbereitet werden. Der laufende Dienst bleibt aktiv.' }
 
+    $maintenancePrepared = $true
     Disable-ScheduledTask -TaskName $taskName -TaskPath '\' | Out-Null
     $taskStopped = $true
     Stop-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
@@ -94,7 +96,7 @@ else:
         throw 'Der aktualisierte Dienst wurde nicht als laufend angezeigt.'
     }
     $taskStopped = $false
-    Write-Host 'Bilddienst 3 laeuft. Krautl kann die vorbereiteten Auftraege weiterverarbeiten.'
+    Write-Host 'Bilddienst aktualisiert und gestartet. Ungeklaerte Auftraege wurden nicht erneut beauftragt.'
 } catch {
     if ($taskStopped) {
         Disable-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue | Out-Null
@@ -107,6 +109,22 @@ else:
     }
     throw
 } finally {
+    if ($maintenancePrepared) {
+        $release = @'
+import json
+from pathlib import Path
+import httpx
+from bridge.worker import https, PROTOCOL_VERSION
+c = json.loads(Path('bridge/config.json').read_text(encoding='utf-8-sig'))
+r = httpx.post(https(c['krautl_url']) + '/api/bilder-bruecke/update-fertig',
+    headers={'Authorization': 'Bearer ' + c['bridge_token']},
+    json={'worker': c['worker_id'], 'protokoll': PROTOCOL_VERSION},
+    timeout=15, trust_env=False, follow_redirects=False)
+if r.status_code != 200: raise SystemExit(1)
+'@
+        & $python -c $release
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Wartungssperre laeuft nach spaetestens drei Minuten ab.' }
+    }
     foreach ($entry in $files) {
         if (Test-Path -LiteralPath $entry.Stage) { Remove-Item -LiteralPath $entry.Stage }
     }

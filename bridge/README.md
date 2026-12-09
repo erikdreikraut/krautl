@@ -650,9 +650,10 @@ Zugangsdaten werden nicht protokolliert. Eine HTTP-Fehlermeldung erlaubt weder
 einen zweiten Import noch eine Erfolgsmeldung ohne die bisherigen Ruecklesungen.
 Alte Auftraege ohne diese Information bleiben unveraendert. Die Aenderung muss
 auf dem Windows-Wawi-Server installiert werden; ein Krautl-Deployment allein
-aktualisiert den dort laufenden Worker nicht. Der vorhandene Protokoll-3-Updater
-ueberspringt bereits installierte Version 3 und ist fuer dieses Update noch nicht
-geeignet. Nicht durch Zuruecksetzen der Protokollnummer oder des Journals umgehen.
+aktualisiert den dort laufenden Worker nicht. Der aktualisierte Updater vergleicht die Programmdateien statt nur der
+Protokollnummer. Er aktualisiert daher auch bestehende Protokoll-3-Installationen.
+Konfiguration und Journal bleiben erhalten; ungeklärte Aufträge werden nicht
+neu beauftragt.
 
 Befund zu 40047-1000 (0ef64885-2549-4cb5-bc92-364aec295ad2) und 40047
 (2b478ba6-706a-476a-a880-bdec000e1d52): lokale Phase import_versucht, kein
@@ -669,3 +670,26 @@ git pull --ff-only origin main
 ```
 Fuer diese reine Windows-Worker-Aenderung ist kein manueller Server-Neustart
 notwendig; eine automatische Elestio-Pipeline nicht parallel ueberholen.
+
+
+### Programmupdate innerhalb von Protokoll 3
+
+`/api/admin/bilddienst-update` liefert auch für einen bereits laufenden
+Protokoll-3-Dienst die aktuelle Programmversion. Vor dem Dienststopp blockiert
+`update-vorbereiten` mit `alle_versionen=true` die gesamte Auftragsauslieferung
+für maximal 180 Sekunden. Nur die konfigurierte Worker-ID kann diese Sperre
+anfordern; laufende Aufträge blockieren das Update. `update-fertig` gibt die
+Sperre nach Neustart wieder frei. Der alte Protokoll-2-Fortsetzungsweg bleibt
+kompatibel. Neue Tests prüfen Sperre, fremde Worker und den Erhalt ungeklärter
+Aufträge. Die historischen Importantworten können nicht rekonstruiert werden.
+
+Bereitstellung der neuen Update-Endpunkte (Elestio vorher abwarten):
+```sh
+cd /opt/app/krautl &&
+git remote set-url origin https://github.com/erikdreikraut/krautl.git &&
+git pull --ff-only origin main &&
+docker compose build app &&
+docker compose up -d --no-deps --force-recreate app
+```
+Danach den Admin-Download auf dem Wawi-Windows-Server ausführen. Erst dessen
+Ausgabe bestätigt die Windows-Installation; Serverdeployment allein genügt nicht.

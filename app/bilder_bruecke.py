@@ -64,8 +64,12 @@ class Ergebnis(Poll):
     bild: StrictInt | None = None
 
 
+class Wartung(Poll):
+    alle_versionen: StrictBool = False
+
+
 @router.post('/update-vorbereiten')
-def update_vorbereiten(body: Poll):
+def update_vorbereiten(body: Wartung):
     """Drain the old worker before updating its existing Windows task."""
     with store.datenbank() as db:
         tabelle(db)
@@ -74,11 +78,25 @@ def update_vorbereiten(body: Poll):
         jobs = [json.loads(row[0]) for row in db.execute('SELECT daten FROM bildauftraege')]
         if any(j.get('bruecke') and j['status'] == 'sendet' for j in jobs):
             raise HTTPException(409, 'Ein Bildauftrag läuft. Update nach Abschluss erneut starten.')
+        if body.alle_versionen:
+            if str(body.worker) != os.getenv('BILDER_BRUECKE_WORKER_ID'):
+                raise HTTPException(409, 'Unbekannter Bilddienst.')
+            db.execute('CREATE TABLE IF NOT EXISTS bildbruecke_update_sperre (worker TEXT PRIMARY KEY, bis REAL NOT NULL)')
+            db.execute('INSERT OR REPLACE INTO bildbruecke_update_sperre VALUES (?, ?)', (str(body.worker), time.time() + 180))
+            return {'status': 'wartung'}
         if not any(j.get('bruecke_worker') == str(body.worker) and j.get('bruecke_fortsetzen')
                    and not j['bruecke_fortsetzen'].get('gemeldet') for j in jobs):
             raise HTTPException(409, 'Für diesen Bilddienst ist keine Fortsetzung vorbereitet.')
         db.execute('INSERT OR REPLACE INTO bildbruecke_wartung VALUES (1, ?)', (time.time() + 180,))
     return {'status': 'wartung'}
+
+
+@router.post('/update-fertig')
+def update_fertig(body: Poll):
+    with store.datenbank() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS bildbruecke_update_sperre (worker TEXT PRIMARY KEY, bis REAL NOT NULL)')
+        db.execute('DELETE FROM bildbruecke_update_sperre WHERE worker=?', (str(body.worker),))
+    return {'status': 'bereit'}
 
 
 @router.post('/poll')
@@ -94,6 +112,9 @@ def poll(body: Poll, response: Response):
         db.execute('CREATE TABLE IF NOT EXISTS bildbruecke_wartung (id INTEGER PRIMARY KEY, bis REAL NOT NULL)')
         wartung = db.execute('SELECT bis FROM bildbruecke_wartung WHERE id=1').fetchone()
         if wartung and body.protokoll < REPARATUR_PROTOKOLL and wartung[0] > time.time():
+            return {'auftrag': None}
+        db.execute('CREATE TABLE IF NOT EXISTS bildbruecke_update_sperre (worker TEXT PRIMARY KEY, bis REAL NOT NULL)')
+        if db.execute('SELECT 1 FROM bildbruecke_update_sperre WHERE bis>?', (time.time(),)).fetchone():
             return {'auftrag': None}
         for value, raw in db.execute('SELECT daten,datei FROM bildauftraege ORDER BY rowid'):
             job = json.loads(value)

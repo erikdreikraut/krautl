@@ -125,6 +125,36 @@ class QueueTest(unittest.TestCase):
         self.assertIsNone(self.client.post('/bilder-bruecke/poll', headers=self.headers,
                           json={'worker': WORKER, 'protokoll': 3}).json()['auftrag'])
 
+    def test_programmupdate_ohne_fortsetzung_sperrt_auch_protokoll_drei(self):
+        self.poll()
+        job = auftraege()[0]
+        job['status'] = 'unklar'
+        sichern(job)
+        with patch.dict(os.environ, {'BILDER_BRUECKE_WORKER_ID': WORKER}):
+            body = {'worker': WORKER, 'protokoll': 3, 'alle_versionen': True}
+            self.assertEqual(409, self.client.post('/bilder-bruecke/update-vorbereiten',
+                headers=self.headers, json={**body, 'worker': OTHER}).status_code)
+            self.assertEqual(200, self.client.post('/bilder-bruecke/update-vorbereiten',
+                headers=self.headers, json=body).status_code)
+        # A new, separately approved job can wait, but must not be delivered during the update.
+        new = {**job, 'id': OTHER, 'status': 'sendet'}
+        new.pop('bruecke_worker', None)
+        new.pop('bruecke_lieferungen', None)
+        sichern(new, image())
+        self.assertIsNone(self.client.post('/bilder-bruecke/poll', headers=self.headers,
+            json={'worker': WORKER, 'protokoll': 3}).json()['auftrag'])
+        self.client.post('/bilder-bruecke/update-fertig', headers=self.headers, json={'worker': OTHER})
+        self.assertIsNone(self.poll().json()['auftrag'])
+        self.client.post('/bilder-bruecke/update-fertig', headers=self.headers, json={'worker': WORKER})
+        self.assertEqual(OTHER, self.poll().json()['auftrag']['id'])
+        self.assertEqual('unklar', next(j for j in auftraege() if j['id'] == ID)['status'])
+
+    def test_programmupdate_stoppt_keinen_laufenden_auftrag(self):
+        with patch.dict(os.environ, {'BILDER_BRUECKE_WORKER_ID': WORKER}):
+            self.assertEqual(409, self.client.post('/bilder-bruecke/update-vorbereiten',
+                headers=self.headers, json={'worker': WORKER, 'protokoll': 3,
+                                             'alle_versionen': True}).status_code)
+
 
 class WorkerTest(unittest.TestCase):
     def setUp(self):
