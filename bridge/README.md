@@ -693,3 +693,24 @@ docker compose up -d --no-deps --force-recreate app
 ```
 Danach den Admin-Download auf dem Wawi-Windows-Server ausführen. Erst dessen
 Ausgabe bestätigt die Windows-Installation; Serverdeployment allein genügt nicht.
+
+### Austausch bereits vorhandener Shopbilder (09.12.2026)
+
+Vor einem neuen Austausch liest Krautl die vollständigen Dateien aller aktuellen
+Shopbilder des Artikels. Identische Bytes oder identische vollständige RGBA-Pixel
+bei gleicher Bildgröße führen zu `Dieses Bild ist bereits hinterlegt` – auch an
+der ausgewählten Position. Kein Auftrag, Upload oder automatisches Umordnen.
+Bei fehlgeschlagenem Bildabruf wird ebenfalls nicht geschrieben. Bilder nur in
+anderen Kanälen verhindern den Austausch nicht. Bestehende Aufträge behalten
+bei erneutem Abruf ihre bisherige Behandlung; kein automatischer Neuversuch.
+Die Prüfung läuft serverseitig; kein Windows-Bilddienst-Update erforderlich.
+
+Bereitstellung nach beendetem Elestio-Lauf, sofern nicht bereits ausgerollt:
+```sh
+cd /opt/app/krautl &&
+git remote set-url origin https://github.com/erikdreikraut/krautl.git &&
+git pull --ff-only origin main &&
+docker compose build app &&
+docker compose up -d --no-deps --force-recreate app
+```
+Keine Datenmigration erforderlich.

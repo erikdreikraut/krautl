@@ -206,6 +206,12 @@ async def ersetzen(c, article, image_key, revision, request_id, raw, user):
     raw=datei_pruefen(raw)
     detail=await detail_lesen(c,article,a['sku'])
     rows=await liste(c,article)
+    # Read current full images, not cached thumbnails: different full-size files
+    # can have the same preview. Include the selected position itself.
+    for existing in sorted({r['ImageId'] for r in rows if r['SalesChannelId']==SHOP}):
+        existing_raw = await _originaldatei(c, existing)
+        if existing_raw == raw or pixelgleich(existing_raw, raw):
+            raise ValueError('Dieses Bild ist bereits hinterlegt')
     candidates={r['ImageId'] for r in rows if r['SalesChannelId']==SHOP and r['SortNumber']==target['position']}
     if len(candidates)!=1: raise ValueError('Shopbild lässt sich nicht eindeutig einer v1-Bildnummer zuordnen.')
     image=next(iter(candidates))

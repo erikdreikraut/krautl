@@ -92,6 +92,49 @@ class ReplaceTest(unittest.IsolatedAsyncioTestCase):
         async with self.client() as c:
             with self.assertRaises(ValueError):await uebertragen(c,A,B,0,J,self.new,'user')
         self.assertNotIn('PATCH',self.calls)
+
+    async def test_duplicate_at_selected_position_rejected_without_job(self):
+        # Also recognize identical pixels with different PNG encoding.
+        out=BytesIO()
+        Image.open(BytesIO(self.old)).save(out,'PNG',compress_level=0)
+        self.assertNotEqual(out.getvalue(),self.old)
+        self.actual=out.getvalue()
+        async with self.client() as c:
+            with self.assertRaisesRegex(ValueError,'^Dieses Bild ist bereits hinterlegt$'):
+                await uebertragen(c,A,B,0,J,self.old,'user')
+        self.assertEqual(auftraege(),[])
+        self.assertTrue(all(method=='GET' for method in self.calls))
+
+    async def test_duplicate_at_other_shop_position_rejected_before_bridge_queue(self):
+        self.rows.append({**self.rows[0],'ImageId':21,'SortNumber':2})
+        def response(r):
+            if r.url.path.endswith('/imagedata/21'):
+                self.calls.append(r.method)
+                return httpx.Response(200,content=self.new)
+            return self.response(r)
+        with patch.dict(os.environ, {'BILDER_BRUECKE_AKTIV':'1','BILDER_BRUECKE_SKUS':'X'}), patch('app.bilder_bruecke.bereit'):
+            async with OnPremClient(URL,'test',transport=httpx.MockTransport(response)) as c:
+                with self.assertRaisesRegex(ValueError,'^Dieses Bild ist bereits hinterlegt$'):
+                    await uebertragen(c,A,B,0,J,self.new,'user')
+        self.assertEqual(auftraege(),[])
+        self.assertTrue(all(method=='GET' for method in self.calls))
+
+    async def test_other_channel_only_image_does_not_block_replacement(self):
+        self.rows.append({**self.rows[0],'ImageId':21,'SalesChannelId':'amazon','SortNumber':5})
+        async with self.client() as c:
+            result=await uebertragen(c,A,B,0,J,self.new,'user')
+        self.assertEqual(result['status'],'wawi')
+
+    async def test_failed_duplicate_read_does_not_queue_or_write(self):
+        def response(r):
+            if '/imagedata/' in r.url.path:
+                return httpx.Response(503)
+            return self.response(r)
+        async with OnPremClient(URL,'test',transport=httpx.MockTransport(response)) as c:
+            with self.assertRaises(httpx.HTTPStatusError):
+                await uebertragen(c,A,B,0,J,self.new,'user')
+        self.assertEqual(auftraege(),[])
+        self.assertTrue(all(method=='GET' for method in self.calls))
     async def test_subsequent_replace_works_without_v2_blob(self):
         async with self.client() as c:
             await uebertragen(c,A,B,0,J,self.new,'user')
