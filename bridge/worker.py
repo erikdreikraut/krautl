@@ -132,9 +132,16 @@ def run_job(job, sql, api, journal, allowed_skus):
         state['phase'] = 'import_versucht'
         journal.save(ident, state)
         try:
-            api.upload(job)
-        except httpx.HTTPError:
-            pass  # Unknown outcome: discover below, never upload twice.
+            code = api.upload(job)
+            state['import_antwort'] = {'typ': 'antwort', 'http_status': code if type(code) is int else None}
+        except httpx.HTTPStatusError as exc:
+            state['import_antwort'] = {'typ': 'http_fehler', 'http_status': exc.response.status_code}
+        except httpx.HTTPError as exc:
+            state['import_antwort'] = {'typ': 'transport_fehler', 'fehlerklasse': type(exc).__name__}
+        # Never persist exception messages, URLs, response bodies or credentials.
+        # Even a failed HTTP response does not authorize another upload.
+        journal.save(ident, state)
+        print('Auftrag', ident, 'Importantwort:', json.dumps(state['import_antwort']), flush=True)
     if state['phase'] == 'import_versucht':
         if nur_fortsetzen:
             imported = sql.discover(job, state['before'], raw, reparatur=True)
@@ -185,6 +192,8 @@ class Wawi:
         r = self.http.post(self.url + '/v1/items/' + str(UUID(job['artikel'])) + '/images',
             json={'SalesChannelId': '2-2-1', 'Filename': job['dateiname'], 'ImageData': job['datei']})
         r.raise_for_status()
+
+        return r.status_code
 
 
 def main():

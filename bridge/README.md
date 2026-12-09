@@ -641,3 +641,31 @@ Dienstkonto und Auftragsjournal bleiben erhalten. Protokoll 3 benötigt für ein
 Fortsetzung das passende lokale Journal und einen protokollierten Import. Eine
 bereits versuchte SQL-Transaktion wird nur rückgelesen. Krautl schließt den
 Auftrag nach SQL-Quittung und unabhängiger Bestätigung der Wawi-Zuordnungen.
+
+### Fehlende Importantworten diagnostizieren (09.12.2026)
+
+Der Bilddienst speichert nach dem einmaligen Importversuch `import_antwort` im
+lokalen Journal: HTTP-Status oder Transportfehlerklasse. Antworttexte, URLs und
+Zugangsdaten werden nicht protokolliert. Eine HTTP-Fehlermeldung erlaubt weder
+einen zweiten Import noch eine Erfolgsmeldung ohne die bisherigen Ruecklesungen.
+Alte Auftraege ohne diese Information bleiben unveraendert. Die Aenderung muss
+auf dem Windows-Wawi-Server installiert werden; ein Krautl-Deployment allein
+aktualisiert den dort laufenden Worker nicht. Der vorhandene Protokoll-3-Updater
+ueberspringt bereits installierte Version 3 und ist fuer dieses Update noch nicht
+geeignet. Nicht durch Zuruecksetzen der Protokollnummer oder des Journals umgehen.
+
+Befund zu 40047-1000 (0ef64885-2549-4cb5-bc92-364aec295ad2) und 40047
+(2b478ba6-706a-476a-a880-bdec000e1d52): lokale Phase import_versucht, kein
+imported/result, keine SQL-Quittung, Ausgangszuordnungen unveraendert, keine
+zusatzlichen Zuordnungen oder tBild-Treffer unter dem Auftragsdateinamen.
+Importantwort historisch nicht gespeichert. Kein erneuter Upload freigegeben;
+zur Klaerung API-Logs vom 09.12.2026 ca. 13:03 und 16:52 Uhr Europe/Berlin pruefen.
+
+Nach Push kann die Server-Arbeitskopie per HTTPS aktualisiert werden:
+```sh
+cd /opt/app/krautl &&
+git remote set-url origin https://github.com/erikdreikraut/krautl.git &&
+git pull --ff-only origin main
+```
+Fuer diese reine Windows-Worker-Aenderung ist kein manueller Server-Neustart
+notwendig; eine automatische Elestio-Pipeline nicht parallel ueberholen.

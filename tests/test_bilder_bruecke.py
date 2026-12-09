@@ -163,6 +163,29 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(self.runjob()['erfolgreich'])
         self.api.upload.assert_called_once()
 
+    def test_http_failure_is_saved_without_secrets_and_never_replayed(self):
+        response = httpx.Response(413, request=httpx.Request('POST', 'https://example.test/secret'),
+                                  text='private response body')
+        self.api.upload.side_effect = httpx.HTTPStatusError('private message', request=response.request,
+                                                          response=response)
+        self.sql.discover.side_effect = ValueError('not found')
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                self.runjob()
+        state = self.journal.get(ID)
+        self.assertEqual({'typ': 'http_fehler', 'http_status': 413}, state['import_antwort'])
+        self.assertEqual('import_versucht', state['phase'])
+        self.api.upload.assert_called_once()
+        self.sql.replace.assert_not_called()
+
+    def test_timeout_remains_unknown_and_success_requires_readback(self):
+        self.api.upload.side_effect = httpx.ReadTimeout('secret URL')
+        self.assertTrue(self.runjob()['erfolgreich'])
+        self.assertEqual({'typ': 'transport_fehler', 'fehlerklasse': 'ReadTimeout'},
+                         self.journal.get(ID)['import_antwort'])
+        self.sql.discover.assert_called_once()
+        self.sql.confirm.assert_called_once()
+
     def test_fortsetzung_verwendet_lokales_journal_und_sendet_keinen_upload(self):
         self.sql.discover.side_effect = ValueError('Kein eindeutig neues Shopbild')
         with self.assertRaises(ValueError):
