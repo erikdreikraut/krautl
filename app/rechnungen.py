@@ -346,32 +346,33 @@ def _rechnungsanhang_auswaehlen(
     if not anhaenge:
         raise RuntimeError("Die zugehörige Mail enthält keinen Rechnungsanhang")
 
-    try:
-        endungen = [
-            PurePosixPath(pfad).suffix.casefold()
-            for pfad in _sortierte_rechnungspfade(rechnung)
-        ]
-    except ValueError:
-        endungen = [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".xml"]
-    endungen = list(dict.fromkeys(endungen))
-    rechnungsnummer = re.sub(
-        r"[^a-z0-9]", "", (rechnung.rechnungsnummer or "").casefold()
-    )
-
-    for endung in endungen:
-        kandidaten = [a for a in anhaenge if a["endung"].casefold() == endung]
-        if rechnungsnummer:
-            passender_name = next((
-                a for a in kandidaten
-                if rechnungsnummer in re.sub(
-                    r"[^a-z0-9]", "", a["dateiname"].casefold()
-                )
-            ), None)
-            if passender_name:
-                return passender_name["dateiname"], passender_name["inhalt"]
+    originale = sorted(rechnung.originalanhaenge or [], key=lambda a:
+        0 if PurePosixPath(a.get("dateiname", "")).suffix.casefold() == ".pdf" else 1)
+    for original in originale:
+        kandidaten = [a for a in anhaenge
+                      if hashlib.sha256(a["inhalt"]).hexdigest() == original.get("sha256")]
         if kandidaten:
-            return kandidaten[0]["dateiname"], kandidaten[0]["inhalt"]
-    return anhaenge[0]["dateiname"], anhaenge[0]["inhalt"]
+            anhang = next((a for a in kandidaten if a["dateiname"] == original.get("dateiname")), kandidaten[0])
+            return anhang["dateiname"], anhang["inhalt"]
+    raise RuntimeError("Der eindeutig zugeordnete Originalanhang fehlt; keine Ersatzdatei ausgewählt")
+
+
+def _dropbox_inhaltshash(inhalt: bytes) -> str:
+    return hashlib.sha256(b"".join(
+        hashlib.sha256(inhalt[i:i + 4194304]).digest()
+        for i in range(0, len(inhalt), 4194304)
+    )).hexdigest()
+
+
+def _altbeleg_auswaehlen(rechnung: Rechnung, anhaenge: list[dict]) -> tuple[str, bytes]:
+    """Altbestand ausschließlich gegen die tatsächlich abgelegte Datei abgleichen."""
+    dbx = _dropbox_client()
+    for pfad in _sortierte_rechnungspfade(rechnung):
+        metadata = dbx.files_get_metadata(pfad)
+        for anhang in anhaenge:
+            if _dropbox_inhaltshash(anhang["inhalt"]) == metadata.content_hash:
+                return anhang["dateiname"], anhang["inhalt"]
+    raise RuntimeError("Kein Mailanhang stimmt mit der abgelegten Rechnungsdatei überein")
 
 
 async def rechnungsdatei_aus_mail_laden(
@@ -405,7 +406,9 @@ async def rechnungsdatei_aus_mail_laden(
                 ordner,
             )
             anhaenge = await asyncio.to_thread(rechnungsanhaenge, eml)
-            return _rechnungsanhang_auswaehlen(rechnung, anhaenge)
+            if rechnung.originalanhaenge:
+                return _rechnungsanhang_auswaehlen(rechnung, anhaenge)
+            return await asyncio.to_thread(_altbeleg_auswaehlen, rechnung, anhaenge)
         except Exception as exc:
             fehler.append(f"{adresse}/{ordner}: {exc}")
     raise RuntimeError(" | ".join(fehler) or "Kein IMAP-Ablageort bekannt")
@@ -555,6 +558,16 @@ async def rechnung_aus_rohdaten_verarbeiten(
                 daten.get("zahlungshinweis"), ersatzhinweis,
             ]))
         bestehend, nicht_eindeutig = await _bestehende_rechnung_finden(session, daten, schluessel)
+        originalanhaenge = [
+            {"dateiname": a["dateiname"], "sha256": a["sha256"]}
+            for a in gruppe["anhaenge"]
+        ]
+        if bestehend and bestehend.mail_id == mail.id:
+            zuordnung = list(bestehend.originalanhaenge or [])
+            for original in originalanhaenge:
+                if original not in zuordnung:
+                    zuordnung.append(original)
+            bestehend.originalanhaenge = zuordnung
         if bestehend:
             await _bestehende_rechnung_aktualisieren(session, bestehend, daten, mail)
         if bestehend and (_ist_mahnung(daten) or not dubletten_erneut_ablegen):
@@ -617,7 +630,8 @@ async def rechnung_aus_rohdaten_verarbeiten(
             waehrung=(daten.get("waehrung") or "EUR").upper(),
             zahlungsstatus=daten.get("zahlungsstatus", "unklar"),
             zahlungshinweis=daten.get("zahlungshinweis") or None,
-            dateipfad=pfade[0], dateipfade=pfade, dublettenschluessel=schluessel,
+            dateipfad=pfade[0], dateipfade=pfade, originalanhaenge=originalanhaenge,
+            dublettenschluessel=schluessel,
         )
         session.add(rechnung)
         await session.flush()

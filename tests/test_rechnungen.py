@@ -1,4 +1,5 @@
 import os
+import hashlib
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -16,6 +17,9 @@ from app.main import liste_rechnungen
 from app.models import Aktionslog, Base, Mail, Postfach, Rechnung
 from app.rechnungen import (
     _bild_mime_type,
+    _rechnungsanhang_auswaehlen,
+    _altbeleg_auswaehlen,
+    _dropbox_inhaltshash,
     _ist_rechnung_verwertbar,
     _zahlungsdaten_aus_befund,
     _analysiere,
@@ -141,6 +145,7 @@ class RechnungenTest(unittest.IsolatedAsyncioTestCase):
             rechnungsnummer="4711",
             waehrung="EUR",
             dateipfad="/Rechnungen/2026/2026-07-21-Test-GmbH-4711.pdf",
+            originalanhaenge=[{"dateiname": "rechnung.pdf", "sha256": hashlib.sha256(b"%PDF-1.4").hexdigest()}],
         )
         ziel = type("Config", (), {"user": "erik@dreikraut.de"})()
         with patch("app.rechnungen.lade_postfaecher", return_value=[ziel]), \
@@ -161,6 +166,47 @@ class RechnungenTest(unittest.IsolatedAsyncioTestCase):
         laden.assert_called_once_with(
             ziel, "<rechnung@example.test>", "Rechnungen"
         )
+
+    def test_originalzuordnung_ignoriert_begleitpapier_und_nummernsuffix(self):
+        anhaenge = rechnungsanhaenge(EML_ZWEI_ANHAENGE)
+        anhaenge[0]["dateiname"] = "DOC191126-004.pdf"
+        anhaenge[1]["dateiname"] = "Rechnung Nr. 16157 (84596).pdf"
+        rechnung = Rechnung(rechnungsnummer="16157 SF", originalanhaenge=[
+            {"dateiname": anhaenge[1]["dateiname"], "sha256": anhaenge[1]["sha256"]}])
+        self.assertEqual((anhaenge[1]["dateiname"], anhaenge[1]["inhalt"]),
+                         _rechnungsanhang_auswaehlen(rechnung, anhaenge))
+        # Gleicher Dateiname mit anderem Inhalt ist kein Ersatzbeleg.
+        anhaenge[1]["inhalt"] = b"falscher Inhalt"
+        with self.assertRaises(RuntimeError):
+            _rechnungsanhang_auswaehlen(rechnung, anhaenge)
+
+    def test_altbestand_wird_mit_ablagehash_statt_dateinamen_zugeordnet(self):
+        anhaenge = rechnungsanhaenge(EML_ZWEI_ANHAENGE)
+        rechnung = Rechnung(rechnungsnummer="16157 SF", dateipfad="/Rechnungen/16157-SF.pdf")
+        dbx = MagicMock()
+        dbx.files_get_metadata.return_value.content_hash = _dropbox_inhaltshash(anhaenge[1]["inhalt"])
+        with patch("app.rechnungen._dropbox_client", return_value=dbx):
+            self.assertEqual((anhaenge[1]["dateiname"], anhaenge[1]["inhalt"]),
+                             _altbeleg_auswaehlen(rechnung, anhaenge))
+            dbx.files_get_metadata.return_value.content_hash = "nicht-passend"
+            with self.assertRaises(RuntimeError):
+                _altbeleg_auswaehlen(rechnung, anhaenge)
+
+    async def test_nur_ausgewerteter_rechnungsanhang_wird_zugeordnet(self):
+        analyse = {"belegart": "rechnung", "aussteller": "Cargo SEAL",
+                   "rechnungsnummer": "16157 SF", "rechnungsdatum": "2026-11-24",
+                   "bruttobetrag": 4337.75, "waehrung": "EUR", "zahlungsstatus": "offen"}
+        with patch("app.rechnungen._analysiere", side_effect=[{"belegart": "kein_beleg"}, analyse]), \
+             patch("app.rechnungen._dropbox_client", return_value=MagicMock()):
+            async with SessionLocal() as session:
+                mail = await session.get(Mail, self.mail_id)
+                await rechnung_aus_rohdaten_verarbeiten(session, mail, EML_ZWEI_ANHAENGE)
+                await session.commit()
+            async with SessionLocal() as session:
+                rechnung = (await session.scalars(select(Rechnung))).one()
+                self.assertEqual(["anlage.pdf"], [a["dateiname"] for a in rechnung.originalanhaenge])
+                self.assertEqual("anlage.pdf", _rechnungsanhang_auswaehlen(
+                    rechnung, rechnungsanhaenge(EML_ZWEI_ANHAENGE))[0])
 
     async def test_rechnung_wird_abgelegt_und_dedupliziert(self):
         config = type("Config", (), {"user": "einkauf@dreikraut.de"})()
@@ -193,6 +239,7 @@ class RechnungenTest(unittest.IsolatedAsyncioTestCase):
             rechnungen = (await session.execute(select(Rechnung))).scalars().all()
             self.assertEqual(1, len(rechnungen))
             self.assertEqual("offen", rechnungen[0].zahlungsstatus)
+            self.assertEqual([{"dateiname": "rechnung.pdf", "sha256": hashlib.sha256(b"%PDF-1.4").hexdigest()}], rechnungen[0].originalanhaenge)
 
     async def test_zwei_anhaenge_derselben_rechnung_werden_zusammengefuehrt(self):
         netto = {

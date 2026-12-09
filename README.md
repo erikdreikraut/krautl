@@ -1532,3 +1532,31 @@ Opt-in-Liveprüfung mit ausschließlich synthetischen Daten, ohne Speichern oder
 Die Erstabnahme umfasste beide Modelle, alle Textfunktionen, PNG-/PDF-Rechnungen
 und Cache-Wiederverwendung (2393 von 2680 Input-Tokens beim Klassifikationsbeispiel).
 Das ist ein technischer Test, keine Zusage zur langfristigen Trefferrate.
+
+
+### Rechnungsoriginale beim Öffnen (09.12.2026)
+
+Bei der Auswertung speichert `rechnung.originalanhaenge` den ursprünglichen
+Dateinamen und SHA-256 jedes akzeptierten Rechnungsanhangs. „Ansehen“ öffnet nur
+einen damit übereinstimmenden Inhalt; gleichnamige Begleitpapiere oder ein fehlender
+Nummernsuffix führen nicht mehr zur Auswahl der ersten PDF. Bei Altbelegen ohne
+Zuordnung wird der Mailanhang gegen den Dropbox-Inhaltshash der tatsächlich
+abgelegten Rechnung geprüft (nur Metadatenabruf, keine erneute KI-Auswertung).
+Ohne bestätigte Übereinstimmung wird ein Fehler statt einer Ersatzdatei angezeigt.
+Manuelle Zahlungsentscheidungen bleiben unverändert.
+
+Die additive JSON-Spalte wird beim Start von App und Worker unter der vorhandenen
+PostgreSQL-Migrationssperre ergänzt; alternativ `python -m scripts.migrate_rechnungen`.
+Nach bestätigtem Pipeline-Leerlauf gelten für diesen Backend-Stand:
+
+```bash
+cd /opt/app/krautl &&
+git remote set-url origin https://github.com/erikdreikraut/krautl.git &&
+git pull --ff-only origin main &&
+docker compose build app &&
+docker compose up -d --no-deps --force-recreate app worker
+```
+
+Keine Frontend-Änderung erforderlich. Den tatsächlichen Rollout und beide Dienste
+prüfen, nicht allein den Git-Push. Bei aktiver Elestio-Pipeline keinen parallelen
+manuellen Rollout starten.

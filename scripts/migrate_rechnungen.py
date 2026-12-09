@@ -10,6 +10,7 @@ from app.models import Base
 SPALTEN = {
     "zahlungshinweis": "TEXT",
     "dateipfade": "JSON",
+    "originalanhaenge": "JSON",
     "dublettenschluessel": "VARCHAR(64)",
 }
 

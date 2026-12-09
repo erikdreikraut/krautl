@@ -294,6 +294,7 @@ class Rechnung(Base):
     zahlungshinweis: Mapped[str | None] = mapped_column(Text, nullable=True)
     dateipfad: Mapped[str | None] = mapped_column(String(500), nullable=True)
     dateipfade: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    originalanhaenge: Mapped[list | None] = mapped_column(JSON, nullable=True)
     dublettenschluessel: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
