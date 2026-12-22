@@ -17,6 +17,29 @@ class Base(DeclarativeBase):
     pass
 
 
+class Einkaufsprojekt(Base):
+    __tablename__ = "einkaufsprojekt"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    begriffe: Mapped[list] = mapped_column(JSON)
+    aktiv: Mapped[bool] = mapped_column(default=True)
+    stand: Mapped[dict] = mapped_column(JSON, default=dict)
+    ordner: Mapped[str | None] = mapped_column(String(200))
+    erfolg: Mapped[str | None] = mapped_column(String(50))
+    fehler: Mapped[str | None] = mapped_column(Text)
+
+
+class Einkaufsmail(Base):
+    __tablename__ = "einkaufsmail"
+    projekt: Mapped[int] = mapped_column(ForeignKey("einkaufsprojekt.id"), primary_key=True)
+    schluessel: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ort: Mapped[list] = mapped_column(JSON)
+    referenzen: Mapped[list] = mapped_column(JSON)
+    treffer: Mapped[bool]
+    datei: Mapped[str | None] = mapped_column(String(200))
+    abgelegt: Mapped[bool] = mapped_column(default=False)
+
+
 class Postfach(Base):
     __tablename__ = "postfach"
 

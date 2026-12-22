@@ -261,7 +261,7 @@ async def alle_postfaecher_abrufen(
     gesamt = 0
     fehler = []
     erfolgreiche_postfaecher = 0
-    configs = lade_postfaecher()
+    configs = lade_postfaecher(kundenabruf=True)
     if not configs:
         return {
             "mails": 0,

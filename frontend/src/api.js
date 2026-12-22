@@ -1,6 +1,6 @@
 const BASIS = "/api";
 
-async function anfrage(pfad, optionen) {
+export async function anfrage(pfad, optionen) {
   const antwort = await fetch(`${BASIS}${pfad}`, optionen);
   if (!antwort.ok) {
     let detail = "";

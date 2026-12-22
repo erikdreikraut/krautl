@@ -15,6 +15,11 @@ async def schema_anlegen(conn: AsyncConnection) -> None:
         # App und Mail-Worker starten beim Deployment gemeinsam.
         await conn.execute(text("SELECT pg_advisory_xact_lock(540114824903)"))
     await conn.run_sync(Base.metadata.create_all)
+    await conn.execute(text("""
+        INSERT INTO einkaufsprojekt (name, begriffe, aktiv, stand)
+        SELECT 'Boswellia', '["Boswellia","Weihrauch","Frankincense","Shallaki"]', true, '{}'
+        WHERE NOT EXISTS (SELECT 1 FROM einkaufsprojekt)
+    """))
     spalten = await conn.run_sync(lambda c: {s['name'] for s in inspect(c).get_columns('rechnung')})
     if 'originalanhaenge' not in spalten:
         await conn.execute(text('ALTER TABLE rechnung ADD COLUMN originalanhaenge JSON'))

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from .db import SessionLocal, engine, schema_anlegen
 from .models import SystemStatus
 from .worker import alle_postfaecher_abrufen
+from .einkauf import einkauf_loop
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -75,6 +76,7 @@ async def main() -> None:
 
     logger.info("Mail-Worker gestartet; Abrufintervall %d Sekunden", POLL_INTERVALL)
     await _status_speichern("startet", detail="Worker gestartet")
+    einkauf_task = asyncio.create_task(einkauf_loop())
 
     while True:
         beginn = time.monotonic()

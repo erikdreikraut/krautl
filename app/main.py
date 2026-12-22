@@ -63,6 +63,8 @@ from .jtl_sync_status import status_laden as jtl_status_laden
 app = FastAPI(title="Krautl API")
 from .inkasso import router as inkasso_router
 app.include_router(inkasso_router)
+from .einkauf import router as einkauf_router
+app.include_router(einkauf_router)
 from .bilder import router as bilder_router, beenden as bilder_beenden
 app.include_router(bilder_router)
 from .bilder_bruecke import router as bilder_bruecke_router

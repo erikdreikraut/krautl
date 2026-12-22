@@ -21,7 +21,7 @@ class PostfachConfig:
     password: str
 
 
-def lade_postfaecher() -> list[PostfachConfig]:
+def lade_postfaecher(*, kundenabruf=False) -> list[PostfachConfig]:
     """Liest alle IMAP_<NAME>_HOST/USER/PASSWORD Tripel aus der Umgebung."""
     namen = set()
     for key in os.environ:
@@ -33,6 +33,8 @@ def lade_postfaecher() -> list[PostfachConfig]:
         host = os.environ.get(f"IMAP_{name}_HOST")
         user = os.environ.get(f"IMAP_{name}_USER")
         password = os.environ.get(f"IMAP_{name}_PASSWORD")
+        if kundenabruf and user and user.strip().casefold() == "einkauf@dreikraut.de":
+            continue
         if host and user and password:
             postfaecher.append(PostfachConfig(name.lower(), host, user, password))
     return postfaecher

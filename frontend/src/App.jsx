@@ -11,6 +11,8 @@ import logo from "./assets/krautl-logo.png";
 import { WissensdatenbankViewNeu } from "./WissensdatenbankView.jsx";
 import { GesendeteAntwortenView } from "./GesendeteAntwortenView.jsx";
 import { InkassoView } from "./InkassoView.jsx";
+import { EinkaufView } from "./EinkaufView.jsx";
+import { ShoppingBag } from "lucide-react";
 import { JtlSyncStatus } from "./JtlSyncStatus.jsx";
 import { GrafikAnwendung } from "./GrafikAnwendung.jsx";
 import { BilderView } from "./BilderView.jsx";
@@ -3019,6 +3021,7 @@ function KrautlAnwendung({ benutzer, onAbmelden }) {
           <NavTab icon={Archive} label="Archiv" active={tab === "archiv"} onClick={() => setTab("archiv")} />
           <NavTab icon={Receipt} label="Rechnungen" count={offeneRechnungen} accent active={tab === "rechnungen"} onClick={() => setTab("rechnungen")} />
           {["admin", "sachbearbeiter"].includes(benutzer.rolle) && <NavTab icon={Receipt} label="Inkasso" active={tab === "inkasso"} onClick={() => setTab("inkasso")} />}
+          {benutzer.benutzername === "erik" && benutzer.rolle === "admin" && <NavTab icon={ShoppingBag} label="Einkauf" active={tab === "einkauf"} onClick={() => setTab("einkauf")} />}
           <NavTab icon={BookOpen} label="Wissensdatenbank" mobileLabel="Wissen" count={daten.wissensvorschlaege.length} accent active={tab === "wissen"} onClick={() => setTab("wissen")} />
           {benutzer.rolle === "admin" && <NavTab icon={Image} label="Bilder" active={tab === "bilder"} onClick={() => setTab("bilder")} />}
           <EinstellungenMenu
@@ -3072,6 +3075,7 @@ function KrautlAnwendung({ benutzer, onAbmelden }) {
         onReload={neuLaden}
       />}
       {tab === "inkasso" && ["admin", "sachbearbeiter"].includes(benutzer.rolle) && <InkassoView />}
+      {tab === "einkauf" && benutzer.benutzername === "erik" && benutzer.rolle === "admin" && <EinkaufView />}
       {tab === "rechnungen" && <RechnungenView rechnungen={daten.rechnungen} onReload={neuLaden} />}
       {tab === "wissen" && <WissensdatenbankViewNeu basis={daten.wissensbasis} faqEintraege={daten.faq} vorschlaege={daten.wissensvorschlaege} onReload={neuLaden} />}
       {tab === "bilder" && benutzer.rolle === "admin" && <BilderView />}

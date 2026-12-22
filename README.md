@@ -165,6 +165,55 @@ Onboarding und echte Zustellwege benötigen einen separaten Produktivnachweis.
 
 ## Schritte auf dem Server (mit Claude Code)
 
+### Einkauf
+
+Nur das Admin-Konto `erik` kann Einkaufsprojekte anlegen, pausieren und
+fortsetzen. Beim Start legt Krautl die Tabellen und einmalig Boswellia mit
+Boswellia, Weihrauch, Frankincense und Shallaki an. Keine separate Migration.
+Der Kundenmail-Worker übernimmt keine neuen Nachrichten aus
+`einkauf@dreikraut.de` mehr, auch solange die Drive-Einrichtung fehlt.
+Früher importierte Kundenmail-Datensätze und ihre Rechte bleiben unverändert.
+
+Der separate Job im Worker nutzt `IMAP_EINKAUF_HOST`, `IMAP_EINKAUF_USER`
+und `IMAP_EINKAUF_PASSWORD` mit TLS. Bei unklarer Gesendet-Erkennung
+`EINKAUF_SENT_FOLDER` setzen. Er liest INBOX und Gesendet schreibgeschützt,
+zuerst den Bestand je Projekt, danach fünf Minuten nach Laufende neue UIDs.
+Keine lokalen Mailordner. Der Mailclient muss gesendete Kopien auf dem
+Server speichern. Ein Teiltreffer in Betreff oder Nachrichtentext genügt.
+Message-ID, In-Reply-To und References verbinden den Verlauf in beide
+Richtungen. Kein Anhangsscan und keine KI-Verarbeitung. Der Index enthält
+Hashes, Fundstellen und Treffer, keine Mailtexte. Bytegleiche Originale
+werden je Projekt einmal abgelegt. Vor dem Hochladen reserviert Krautl
+dauerhaft eine Drive-ID. Nach Abbruch prüft es dieselbe ID und die Prüfsumme.
+Eine Pause stoppt nach dem laufenden Arbeitsschritt. Die Ablage ist kein
+Spiegel, Löschungen werden nicht übertragen und abgeschlossene Uploads
+nicht regelmäßig erneut geprüft.
+
+#### Google Drive für Erik verbinden
+
+1. In einem eigenen Google-Cloud-Projekt die Drive API aktivieren, den
+   OAuth-Zustimmungsbildschirm einrichten und einen OAuth-Client vom Typ
+   Desktop-App anlegen. Für den Dauerbetrieb keinen externen Testmodus
+   verwenden. Client-JSON außerhalb des Repositories herunterladen.
+2. Auf Eriks PC aus dem Projektverzeichnis ausführen. Im Browser Eriks
+   eigenes Google-Konto wählen. Die Freigabe ist auf `drive.file` begrenzt.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m pip install "google-auth-oauthlib>=1.2,<2"
+   .\.venv\Scripts\python.exe -m scripts.einkauf_drive_einrichten "$HOME\Downloads\client_secret.json"
+   ```
+
+3. Der Assistent erstellt einen privaten Ordner Einkauf in Meine Ablage.
+   Diesen bei Bedarf unter einen privaten Ordner dreikraut verschieben.
+   Die vier Werte aus `~/.krautl-einkauf.env` sicher in die Serverdatei
+   `/opt/app/krautl/.env` übernehmen (EINKAUF_CLIENT_ID, EINKAUF_CLIENT_SECRET,
+   EINKAUF_REFRESH_TOKEN und EINKAUF_ORDNER_ID). Keine Geheimnisse in
+   Chat, Git oder Logs. App und Worker mit neuer Umgebung neu erstellen.
+4. In Einkauf letzten Erfolg und Drive-Link prüfen. Das Ziel lautet
+   `Einkauf/<Projekt>/Emails`. Beide Richtungen liegen zusammen als
+   vollständige EML mit Anhängen vor. Projektordner und Emails nicht
+   umbenennen, verschieben oder teilen. Geteilte Ziele sperren die Ablage.
+
 ### Gesendete Antworten
 
 Der Reiter **Gesendet** zeigt versendete Antworten auch nach Abschluss der
