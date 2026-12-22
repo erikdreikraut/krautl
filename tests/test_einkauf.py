@@ -20,6 +20,7 @@ from app.imap_client import lade_postfaecher
 
 def mail(i, text, ref=None):
     msg = EmailMessage()
+    msg["Date"] = "Tue, 22 Dec 2026 10:00:00 +0100"
     msg["Message-ID"] = f"<{i}@lieferant.de>"
     if ref:
         msg["In-Reply-To"] = f"<{ref}@lieferant.de>"
@@ -39,6 +40,17 @@ class EinkaufTest(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.engine.dispose()
 
+    async def test_migration_boswellia_einmalig(self):
+        async with self.engine.begin() as conn:
+            await conn.exec_driver_sql("ALTER TABLE einkaufsprojekt DROP COLUMN startdatum")
+            await conn.exec_driver_sql("ALTER TABLE einkaufsmail DROP COLUMN mailtag")
+            await schema_anlegen(conn)
+            sql = "SELECT startdatum FROM einkaufsprojekt WHERE id=1"
+            self.assertEqual((await conn.exec_driver_sql(sql)).scalar(), "2026-12-22")
+            await conn.exec_driver_sql("UPDATE einkaufsprojekt SET startdatum='2027-01-02'")
+            await schema_anlegen(conn)
+            self.assertEqual((await conn.exec_driver_sql(sql)).scalar(), "2027-01-02")
+
     async def test_thread_beide_richtungen_und_wiederanlauf(self):
         imap = Mock()
         imap.list_folders.return_value = [([b"\\Sent"], b"/", "Sent")]
@@ -49,7 +61,7 @@ class EinkaufTest(unittest.IsolatedAsyncioTestCase):
             imap.fach = fach
             return {b"UIDVALIDITY": 7}
         def holen(uids, felder):
-            self.assertEqual(felder, ["BODY.PEEK[]"])
+            self.assertIn(felder, [["BODY.PEEK[]"], ["BODY.PEEK[]", "INTERNALDATE"]])
             return {uid: {b"BODY[]": daten[imap.fach][uid]} for uid in uids}
         imap.select_folder.side_effect = waehlen
         imap.fetch.side_effect = holen
@@ -78,6 +90,24 @@ class EinkaufTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await e.liste(db))["projekte"][0]["anzahl"], 4)
                 self.assertEqual(upload.call_count, 10)
 
+    def test_berlin_und_alte_thread_teile(self):
+        p = e.Einkaufsprojekt(id=1, begriffe=["Boswellia"])
+        start = e.date(2026, 12, 22)
+        def zeit(i, zeitpunkt):
+            raw = mail(i, "Boswellia" if i == 2 else "Antwort", 2 if i != 2 else None)
+            raw = raw.replace(b"22 Dec 2026 10:00:00 +0100", zeitpunkt)
+            return e.indexieren(raw, [], p)
+        alt = zeit(1, b"21 Dec 2026 22:59:59 +0000")
+        treffer = zeit(2, b"21 Dec 2026 23:00:00 +0000")
+        antwort = zeit(3, b"22 Dec 2026 00:01:00 +0100")
+        bestand = [alt, treffer, antwort]
+        self.assertEqual(set(e.auswahl(bestand, start)), {treffer, antwort})
+        self.assertEqual(e.auswahl(bestand, e.date(2026, 12, 23)), [])
+        self.assertEqual(e.mailtag({}, e.datetime(2026, 12, 21, 23, tzinfo=e.timezone.utc)), start)
+        self.assertIsNone(e.mailtag({}, None))
+        self.assertEqual(e.mailtag({"Date":"Mon, 21 Dec 2026 10:00:00 +0100"},
+            e.datetime(2026, 12, 22, 12, tzinfo=e.timezone.utc)), e.date(2026, 12, 21))
+
     def test_nur_erik(self):
         app = FastAPI()
         app.include_router(e.router)
@@ -90,11 +120,15 @@ class EinkaufTest(unittest.IsolatedAsyncioTestCase):
                 yield db
         app.dependency_overrides[e.get_session] = session
         with TestClient(app) as client:
-            for verb, pfad in [("GET", ""), ("POST", ""), ("PUT", "/1/aktiv?aktiv=false")]:
+            for verb, pfad in [("GET", ""), ("POST", ""), ("PUT", "/1/aktiv?aktiv=false"),
+                               ("PUT", "/1/startdatum?startdatum=2026-12-23")]:
                 self.assertEqual(client.request(verb, "/einkauf"+pfad, headers={"name":"anderer"},
                                                 json={}).status_code, 403)
             client.headers["name"] = "erik"
             self.assertEqual(len(client.get("/einkauf").json()["projekte"]), 1)
+            self.assertEqual(client.get("/einkauf").json()["projekte"][0]["startdatum"], "2026-12-22")
+            self.assertEqual(client.put("/einkauf/1/startdatum?startdatum=2026-12-23").status_code, 200)
+            self.assertEqual(client.get("/einkauf").json()["projekte"][0]["startdatum"], "2026-12-23")
             self.assertEqual(client.post("/einkauf", json={"name":"Test","begriffe":["A"]}).status_code, 201)
             self.assertEqual(client.put("/einkauf/1/aktiv?aktiv=false").json(), {"aktiv":False})
 

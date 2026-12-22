@@ -177,7 +177,14 @@ Früher importierte Kundenmail-Datensätze und ihre Rechte bleiben unverändert.
 Der separate Job im Worker nutzt `IMAP_EINKAUF_HOST`, `IMAP_EINKAUF_USER`
 und `IMAP_EINKAUF_PASSWORD` mit TLS. Bei unklarer Gesendet-Erkennung
 `EINKAUF_SENT_FOLDER` setzen. Er liest INBOX und Gesendet schreibgeschützt,
-zuerst den Bestand je Projekt, danach fünf Minuten nach Laufende neue UIDs.
+zuerst ab dem Startdatum je Projekt, danach fünf Minuten nach Laufende neue UIDs.
+Bei neuen Projekten ist heute voreingestellt. Boswellia startet einschließlich
+22.12.2026. Maßgeblich ist der frühere Berliner Kalendertag aus IMAP-Datum und
+auswertbarem Versanddatum. Ohne beide Angaben keine Ablage bei gesetzter Grenze.
+Auch verknüpfte Nachrichten müssen die Grenze erfüllen. Nach Datumsänderungen
+werden beide Ordner neu geprüft. Vorhandene Drive-Dateien bleiben erhalten.
+Beim Start ergänzt das Schema die beiden Datumsspalten und setzt einmalig den
+Boswellia-Stichtag. Weitere Altprojekte behalten bis zur Auswahl den gesamten Zeitraum.
 Keine lokalen Mailordner. Der Mailclient muss gesendete Kopien auf dem
 Server speichern. Ein Teiltreffer in Betreff oder Nachrichtentext genügt.
 Message-ID, In-Reply-To und References verbinden den Verlauf in beide

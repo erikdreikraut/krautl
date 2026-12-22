@@ -6,7 +6,7 @@ EntwurfKorrektur, FaqVorschlag), ist bewusst so angelegt, dass sie direkt als
 Few-Shot-Quelle für künftige Klassifizierungs-/Entwurfs-Prompts dienen kann —
 kein Fine-Tuning nötig, siehe CLAUDE.md.
 """
-from datetime import datetime
+from datetime import date, datetime
 from sqlalchemy import (
     String, Integer, Float, Boolean, DateTime, ForeignKey, Text, JSON, UniqueConstraint, LargeBinary, func, false
 )
@@ -19,6 +19,7 @@ class Base(DeclarativeBase):
 
 class Einkaufsprojekt(Base):
     __tablename__ = "einkaufsprojekt"
+    startdatum: Mapped[date | None]
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     begriffe: Mapped[list] = mapped_column(JSON)
@@ -31,6 +32,7 @@ class Einkaufsprojekt(Base):
 
 class Einkaufsmail(Base):
     __tablename__ = "einkaufsmail"
+    mailtag: Mapped[date | None]
     projekt: Mapped[int] = mapped_column(ForeignKey("einkaufsprojekt.id"), primary_key=True)
     schluessel: Mapped[str] = mapped_column(String(64), primary_key=True)
     ort: Mapped[list] = mapped_column(JSON)

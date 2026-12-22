@@ -43,7 +43,8 @@ export function EinkaufView() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     speichern("", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: form.get("name"), begriffe: form.get("begriffe").split(",") }) });
+      body: JSON.stringify({ name: form.get("name"), begriffe: form.get("begriffe").split(","),
+        startdatum: form.get("startdatum") }) });
   }
 
   return <main className="flex-1 overflow-auto p-6 text-sm text-stone-800">
@@ -62,7 +63,11 @@ export function EinkaufView() {
       {neu && <form className="grid gap-3 rounded-lg bg-white border p-5" onSubmit={anlegen}>
         <label className="grid gap-1">Projektname<input className={feld} name="name" required maxLength={100} /></label>
         <label className="grid gap-1">Suchbegriffe, durch Kommas getrennt<input className={feld} name="begriffe" required /></label>
-        <p>Ein Treffer in Betreff oder Text genügt. Auch bisherige Mails und verknüpfte Antworten werden als Original mit Anhängen in „Projektname / Emails“ abgelegt.</p>
+        <label className="grid gap-1">Startdatum (einschließlich, Berlin)
+          <input className={feld} type="date" name="startdatum" min="1900-01-01" required
+            defaultValue={new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" })} />
+        </label>
+        <p>Ab diesem Tag werden passende Mails und verknüpfte Antworten mit Anhängen in „Projektname / Emails“ abgelegt.</p>
         <button className={aktion + " justify-self-start"} disabled={laden}>Projekt anlegen und aktivieren</button>
       </form>}
       {daten?.projekte.map(p => <section key={p.id} className="rounded-lg border bg-white p-5 space-y-3">
@@ -73,6 +78,16 @@ export function EinkaufView() {
           </button>
         </div>
         <div className="flex flex-wrap gap-2">{p.begriffe.map(b => <span key={b} className="rounded bg-stone-100 px-2 py-1 break-all">{b}</span>)}</div>
+        <form key={p.startdatum || "alle"} className="flex flex-wrap items-center gap-2" onSubmit={e => {
+          e.preventDefault();
+          const ab = new FormData(e.currentTarget).get("ab");
+          speichern("/" + p.id + "/startdatum?startdatum=" + encodeURIComponent(ab), {method:"PUT"});
+        }}>
+          <label>Startdatum (einschließlich, Berlin) <input className={feld} type="date" name="ab"
+            min="1900-01-01" defaultValue={p.startdatum || ""} required /></label>
+          <button className={feld} disabled={laden}>Startdatum speichern</button>
+          <p className="w-full text-xs text-stone-600">Gilt auch für verknüpfte Antworten. Bereits abgelegte Dateien bleiben erhalten.</p>
+        </form>
         <p>{p.anzahl} abgelegt · {p.aktiv ? (daten.fehlt.length ? "Wartet auf Einrichtung" : "Aktiv") : "Pausiert"}
           {p.ordner && <> · <a className="underline text-emerald-800" target="_blank" rel="noreferrer" href={"https://drive.google.com/drive/folders/" + p.ordner}>Emails in Drive öffnen ↗</a></>}
         </p>
