@@ -8,6 +8,8 @@ import httpx
 
 API = "https://www.googleapis.com/drive/v3/files"
 ORDNER = "application/vnd.google-apps.folder"
+# Google liefert für die Freigabe an die googlemail-Adresse den gmail-Alias.
+LESEKONTO = ("wzwuppertal@googlemail.com", "wzwuppertal@gmail.com")
 
 
 class Ablagefehler(Exception):
@@ -27,14 +29,35 @@ def reservieren(client):
     return client.get(API + "/generateIds", params={"count": 1}).raise_for_status().json()["ids"][0]
 
 
+def zugriff_erlaubt(daten):
+    if daten.get("ownedByMe") is not True or daten.get("trashed") is not False:
+        return False
+    rechte = daten.get("permissions")
+    if not isinstance(rechte, list) or not rechte:
+        return False
+    eigentuemer = leser = 0
+    for recht in rechte:
+        if (not isinstance(recht, dict) or recht.get("type") != "user"
+                or recht.get("deleted") or recht.get("pendingOwner")):
+            return False
+        if recht.get("role") == "owner":
+            eigentuemer += 1
+        elif recht.get("role") == "reader" and recht.get("emailAddress") in LESEKONTO:
+            leser += 1
+        else:
+            return False
+    return eigentuemer == 1 and leser <= 1 and daten.get("shared") is bool(leser)
+
+
 def info(client, fid):
     antwort = client.get(f"{API}/{fid}", params={
-        "fields": "id,name,parents,mimeType,shared,ownedByMe,trashed,md5Checksum"})
+        "fields": ("id,name,parents,mimeType,shared,ownedByMe,trashed,md5Checksum,"
+                   "permissions(type,role,emailAddress,deleted,pendingOwner)")})
     if antwort.status_code == 404:
         return None
     daten = antwort.raise_for_status().json()
-    if daten.get("shared") is not False or not daten.get("ownedByMe") or daten.get("trashed"):
-        raise Ablagefehler("Drive-Ziel ist nicht privat, nicht im eigenen Besitz oder im Papierkorb.")
+    if not zugriff_erlaubt(daten):
+        raise Ablagefehler("Drive-Ziel prüfen. Eigentum, Papierkorb oder Freigaben unzulässig oder unklar.")
     return daten
 
 

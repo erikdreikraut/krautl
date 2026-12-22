@@ -212,7 +212,13 @@ nicht regelmäßig erneut geprüft.
 4. In Einkauf letzten Erfolg und Drive-Link prüfen. Das Ziel lautet
    `Einkauf/<Projekt>/Emails`. Beide Richtungen liegen zusammen als
    vollständige EML mit Anhängen vor. Projektordner und Emails nicht
-   umbenennen, verschieben oder teilen. Geteilte Ziele sperren die Ablage.
+   umbenennen oder verschieben. Der Ordner Einkauf ist für
+   `wzwuppertal@googlemail.com` mit Leserechten freigegeben. Google liefert
+   hierfür den Alias `wzwuppertal@gmail.com`. Unterordner,
+   zukünftige Projekte und Dateien erben diese Freigabe. Krautl akzeptiert
+   nur den Eigentümer und optional dieses eine Lesekonto. Andere Konten,
+   Gruppen, Linkfreigaben, erweiterte oder unklare Rechte sperren die Ablage
+   am geprüften Ziel. Der Abgleich erteilt selbst keine Freigaben.
 
 ### Gesendete Antworten
 

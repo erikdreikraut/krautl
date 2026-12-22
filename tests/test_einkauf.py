@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite://")
 from app import einkauf as e
 from app.db import schema_anlegen
-from app.einkauf_drive import Ablagefehler, info, sicherstellen
+from app.einkauf_drive import Ablagefehler, info, sicherstellen, zugriff_erlaubt
+
+OWNER = {"type": "user", "role": "owner"}
+READER = {"type": "user", "role": "reader", "emailAddress": "wzwuppertal@googlemail.com"}
 from app.imap_client import lade_postfaecher
 
 
@@ -113,7 +116,8 @@ class EinkaufTest(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json={})
             if not uploads:
                 return httpx.Response(404)
-            return httpx.Response(200, json=dict(shared=False, ownedByMe=True,
+            return httpx.Response(200, json=dict(shared=True, ownedByMe=True, trashed=False,
+                permissions=[OWNER, READER],
                 parents=["emails"], name="mail.eml", mimeType="message/rfc822",
                 md5Checksum=hashlib.md5(raw, usedforsecurity=False).hexdigest()))
         with httpx.Client(transport=httpx.MockTransport(drive)) as c:
@@ -121,8 +125,24 @@ class EinkaufTest(unittest.IsolatedAsyncioTestCase):
                 sicherstellen(c, "reserviert", "emails", "mail.eml", raw)
         self.assertEqual(len(uploads), 1)
 
+    def test_nur_festgelegtes_lesekonto(self):
+        meta = dict(shared=True, ownedByMe=True, trashed=False, permissions=[READER, OWNER])
+        self.assertTrue(zugriff_erlaubt(meta))
+        alias = dict(READER, emailAddress="wzwuppertal@gmail.com")
+        self.assertTrue(zugriff_erlaubt(meta | dict(permissions=[OWNER, alias])))
+        self.assertFalse(zugriff_erlaubt(meta | dict(permissions=[OWNER, alias, READER])))
+        for feld in (dict(ownedByMe=False), dict(trashed=True), dict(shared=False),
+                     dict(permissions=None), dict(permissions=[OWNER]), dict(permissions=[READER]),
+                     dict(permissions=[OWNER, READER, dict(READER, emailAddress="fremd@example.org")])):
+            self.assertFalse(zugriff_erlaubt(meta | feld), feld)
+        for abweichung in (dict(type="group"), dict(type="domain"), dict(type="anyone"),
+                           dict(emailAddress="fremd@example.org"), dict(role="writer"),
+                           dict(role="commenter"), dict(pendingOwner=True), dict(deleted=True)):
+            self.assertFalse(zugriff_erlaubt(meta | dict(permissions=[OWNER, READER | abweichung])))
+
     def test_drive_privatsphaere_und_duplikate(self):
-        meta = dict(shared=True, ownedByMe=True, parents=["root"], name="Emails", mimeType=e.ORDNER)
+        meta = dict(shared=True, ownedByMe=True, parents=["root"], name="Emails", mimeType=e.ORDNER,
+                    trashed=False, permissions=[OWNER])
         with httpx.Client(transport=httpx.MockTransport(
                 lambda req: httpx.Response(200, json=meta) if req.method == "GET" else self.fail())) as c:
             with self.assertRaises(Ablagefehler):

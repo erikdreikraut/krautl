@@ -135,7 +135,7 @@ async def pruefen(db, p, imap, drive):
     root = os.environ["EINKAUF_ORDNER_ID"]
     basis = await asyncio.to_thread(info, drive, root)
     if not basis or basis["mimeType"] != ORDNER:
-        raise Ablagefehler("Privater Einkaufsordner fehlt.")
+        raise Ablagefehler("Einkaufsordner fehlt.")
     if not p.ordner:
         p.ordner = await asyncio.to_thread(reservieren, drive)
         p.stand = {"emails": await asyncio.to_thread(reservieren, drive)}
